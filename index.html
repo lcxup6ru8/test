@@ -56,7 +56,7 @@ dialog::backdrop{background:#000a}
 <script>
 const KEY='guildTrainingCanteen_v1';
 const S0={guild:'來都來了',npc:'嘎哩貓蕊',persona:'溫柔幽默霸氣中性帥氣女生',look:'貓耳中性帥氣灰黑色短髮女生',me:'愛瞇謀低家',age:'',sex:'',h:'',w:'',rhr:'',vo2:'',mhr:'',p0:3,p1:6,g0:1.5,g1:4,v0:3,v1:5,f0:3,f1:7,k0:'',k1:'',cc:800,bt:5,wday:1,url:'',avatar:'',act:1.375,kp:75,kg:70,kv:25,kf:45,gh_owner:'',gh_repo:'',gh_branch:'main',avatarExt:null,avatarV:0};
-const TYPES=[['高強度間歇／循環訓練',8.0],['跑步（約 8 km/h）',8.3],['跑步（約 10 km/h）',9.8],['跑步機坡走（15%、3.5 km/h）',7.2],['快走（約 5.6 km/h）',4.3,1],['一般步行',3.5,1],['騎自行車（休閒 <16 km/h）',4.0],['騎自行車（中等 16–19 km/h）',6.8],['游泳（一般）',5.8],['重量訓練（8–15 下、多組）',3.5],['重量訓練（高強度）',6.0],['羽球（一般）',5.5],['籃球（一般）',6.5],['瑜珈（哈達）',2.5],['其他（自填 METs）',3.5]];
+const TYPES=[['高強度間歇／循環訓練',8.0],['跑步（約 8 km/h）',8.3],['跑步（約 10 km/h）',9.8],['跑步機坡走（15%、3.5 km/h）',7.2],['健走機爬坡',5.0],['快走（約 5.6 km/h）',4.3,1],['一般步行',3.5,1],['騎自行車（休閒 <16 km/h）',4.0],['騎自行車（中等 16–19 km/h）',6.8],['游泳（一般）',5.8],['重量訓練（8–15 下、多組）',3.5],['重量訓練（高強度）',6.0],['羽球（一般）',5.5],['籃球（一般）',6.5],['瑜珈（哈達）',2.5],['其他（自填 METs）',3.5]];
 let D;
 function load(){try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){D=null}
  D=D||{};D.settings=Object.assign({},S0,D.settings||{});D.workouts=D.workouts||[];D.meals=D.meals||[];D.weights=D.weights||[];D.water=D.water||{};D.types=D.types||[];D.setup=D.setup||false}
@@ -147,7 +147,7 @@ function render(){const s=S(),t=today(),f=dayFood(t),ws=wkStart(t),wk=Math.round
  h+=`<section><h2>修行場・運動紀錄</h2><div class="board px">${wk}<span style="font-size:14px"> METs-分鐘／本週</span></div><h3>本週</h3><div class="grid7">`;
  for(let i=0;i<7;i++){const d=addD(ws,i),L=D.workouts.filter(w=>w.d===d);h+=`<div class="cell ${L.length?'':'rest'}"><b>${'一二三四五六日'[i]} ${d.slice(8)}</b>${L.length?L.map(w=>esc(w.name||w.type).slice(0,6)+' '+Math.round(mv(w))).join('<br>'):'休息日'}</div>`}
  h+=`</div><h3>最近 8 週</h3>${weeklyChart()}<p class="small">600＝WHO 每週最低建議；1200＝WHO 額外健康效益；1500＝ACSM 建議的較高活動量（約每週 250 分鐘以上中等強度）。建議值是用標準 METs 估算，你的主要數值有經過個人化校正，比較時看大概就好。</p><h3>紀錄 <span class="small">（點一筆可修改、複製或刪除）</span></h3>`;
- h+=[...D.workouts].sort((a,b)=>a.d<b.d?1:-1).slice(0,15).map(w=>`<div class="rec" role="button" tabindex="0" style="cursor:pointer" onclick="wDlg('${w.id}')" onkeydown="if(event.key==='Enter')wDlg('${w.id}')"><span>${w.d.slice(5)} ${esc(w.name||w.type)} ${w.min}分・${Math.round(mv(w))}</span><span class="small">›</span></div>`).join('')||'<p class="small">還沒有運動紀錄。</p>';
+ h+=[...D.workouts].sort((a,b)=>a.d<b.d?1:-1).slice(0,15).map(w=>`<div class="rec" role="button" tabindex="0" style="cursor:pointer" onclick="wDlg('${w.id}')" onkeydown="if(event.key==='Enter')wDlg('${w.id}')"><span>${w.d.slice(5)} ${esc(w.name||w.type)} ${w.min}分${w.slope!==undefined&&w.slope!==''?'・'+w.slope+'段':''}・${Math.round(mv(w))}</span><span class="small">›</span></div>`).join('')||'<p class="small">還沒有運動紀錄。</p>';
  h+='</section>';
  // 食堂
  h+=`<section><h2>公會食堂・飲食紀錄</h2><h3>今天</h3>`;
@@ -169,18 +169,32 @@ function mo(n){const [y,m]=calM.split('-').map(Number),d=new Date(y,m-1+n,1);cal
 const open=h=>{const d=$('#dlg');d.innerHTML=h;if(!d.open)d.showModal()},closeDlg=()=>$('#dlg').close();
 const val=id=>document.getElementById(id).value;
 function allTypes(){return TYPES.concat(D.types)}
-function wDlg(id,cp){let w=D.workouts.find(x=>x.id===id)||{d:today(),type:TYPES[1][0],name:'',min:30,met:TYPES[1][1],kcal:'',hr:''};if(cp){w=Object.assign({},w,{d:today()});id=''}
+const RAMP_TYPE='健走機爬坡';let rampAuto=null,ocrSpeed=null;
+/* 健走機坡段 → 坡度：採「依最高 8° 均分推算」欄（每段 8÷15≈0.53°，15 段＝8°≈14.05%）；若要改回「百分比（arctan）」欄（1 段＝1%），把下一行改成 const gradePct=g=>g; */
+const gradePct=g=>Math.tan(g*8/15*Math.PI/180)*100;
+const rampLimit=g=>g>=10?4.0:6.0;
+const rampMet=(g,v)=>{const S=v*1000/60,G=gradePct(g)/100;return(0.1*S+1.8*S*G+3.5)/3.5};
+function rampLive(){const n=document.getElementById('w_rt'),sl=val('w_sl'),sp=num(val('w_sp')),def=TYPES.find(x=>x[0]===RAMP_TYPE)[1];
+ if(sl===''){n.textContent='請選擇坡段。未填坡段或速度時，METs 先用預設值 '+def+'，可手動修改。';wLive();return}
+ const g=+sl,deg=Math.atan(gradePct(g)/100)*180/Math.PI;let msg='坡段 '+g+' → 坡度 '+r1(gradePct(g))+'%（約 '+deg.toFixed(2)+'°）';
+ if(sp>0){const m=Math.round(rampMet(g,sp)*10)/10;document.getElementById('w_e').value=m;rampAuto=m;msg+='；速度 '+sp+' km/h → METs '+m+'（公式：VO₂ = 0.1×速度 + 1.8×速度×坡度 + 3.5，速度用公尺／分；METs = VO₂ ÷ 3.5）';if(sp>rampLimit(g))msg+='。注意：這個坡段的限速是 '+rampLimit(g)+' km/h，請確認速度'}
+ else{msg+='；沒填速度，METs 使用預設值 '+def+'，請補填速度';if(rampAuto!=null&&val('w_e')==String(rampAuto)){document.getElementById('w_e').value=def;rampAuto=null}}
+ n.textContent=msg;wLive()}
+function wDlg(id,cp){let w=D.workouts.find(x=>x.id===id)||{d:today(),type:TYPES[1][0],name:'',min:30,met:TYPES[1][1],kcal:'',hr:''};if(cp){w=Object.assign({},w,{d:today()});id=''}ocrSpeed=null;rampAuto=null;
  open(`<h2>${cp?'複製為新的運動紀錄':id?'修改運動紀錄':'記錄運動'}</h2>${cp?'<p class="small">已帶入今天日期，其他欄位同原紀錄；確認後按「儲存」才會新增。</p>':''}<form onsubmit="return false"><div class="res" style="margin-bottom:8px"><label>📷 上傳運動截圖（自動辨識）</label><input type="file" accept="image/*" onchange="ocrImg(this)"><div id="ocrSt" class="small">辨識在你的瀏覽器內進行，圖片不會上傳；首次使用需連網載入辨識模型。辨識後請確認欄位，再按儲存。</div><details><summary class="small">看辨識到的文字</summary><pre id="ocrTx" style="white-space:pre-wrap;font-size:11px;margin:4px 0"></pre></details></div><div class="row"><div><label>日期</label><input id="w_d" type="date" value="${w.d}"></div><div><label>種類</label><select id="w_t" onchange="wType()">${allTypes().map(t=>`<option ${t[0]===w.type?'selected':''}>${esc(t[0])}</option>`).join('')}</select></div></div>
  <div id="w_walk" class="row" hidden><label><input type="radio" name="wk" value="3.5" onchange="wWalk()" checked> 平地</label><label><input type="radio" name="wk" value="7.2" onchange="wWalk()"> 坡走 15%・3.5 km/h</label></div>
+ <div id="w_ramp" hidden><div class="row"><div><label>坡段（0～15）</label><select id="w_sl" onchange="rampLive()"><option value="">請選擇</option>${Array.from({length:16},(_,i)=>`<option value="${i}" ${w.slope!==undefined&&String(w.slope)===String(i)?'selected':''}>${i} 段</option>`).join('')}</select></div><div><label>速度（km/h）</label><input id="w_sp" type="number" step="0.1" min="0" value="${w.speed??''}" oninput="rampLive()"></div></div><div id="w_rt" class="small"></div></div>
  <div class="row"><div><label>名稱（可自訂）</label><input id="w_n" value="${esc(w.name)}"></div><div><label>時間（分鐘）</label><input id="w_m" type="number" min="1" value="${w.min}" oninput="wLive()"></div><div><label>METs</label><input id="w_e" type="number" step="0.1" value="${w.met}" oninput="wLive()"></div></div>
  <div class="row"><div><label>活動卡路里（可空）</label><input id="w_k" type="number" value="${w.kcal}" oninput="wLive()"></div><div><label>平均心率（可空）</label><input id="w_h" type="number" value="${w.hr}" oninput="wLive()"></div></div>
  <div id="w_r" class="res"></div><div class="row" style="margin-top:8px"><button onclick="saveW('${id||''}')">${id?'更新':'儲存'}</button>${id?`<button class="g" onclick="wDlg('${id}',true)">複製</button><button class="g" onclick="delW('${id}')">刪除</button>`:''}<button class="g" onclick="closeDlg()">取消</button><button class="g" onclick="newType()">＋新增種類</button></div></form>`);wType(1);wLive()}
-function wType(keep){const t=val('w_t'),ty=allTypes().find(x=>x[0]===t);document.getElementById('w_walk').hidden=!ty[2];if(!keep){document.getElementById('w_e').value=ty[1];if(!val('w_n'))document.getElementById('w_n').placeholder=t}wLive()}
+function wType(keep){const t=val('w_t'),ty=allTypes().find(x=>x[0]===t);document.getElementById('w_walk').hidden=!ty[2];document.getElementById('w_ramp').hidden=t!==RAMP_TYPE;
+ if(!keep){document.getElementById('w_e').value=ty[1];rampAuto=null;if(!val('w_n'))document.getElementById('w_n').placeholder=t;if(t===RAMP_TYPE&&ocrSpeed&&!val('w_sp'))document.getElementById('w_sp').value=ocrSpeed}
+ if(t===RAMP_TYPE)rampLive();else wLive()}
 function wWalk(){document.getElementById('w_e').value=document.querySelector('[name=wk]:checked').value;wLive()}
 function wRec(){return{type:val('w_t'),met:val('w_e'),min:val('w_m'),kcal:val('w_k'),hr:val('w_h')}}
 function wLive(){const o=calc(wRec()),f=x=>x==null||isNaN(x)?'—':r1(x);document.getElementById('w_r').innerHTML=`標準 METs-分鐘 = METs × 分鐘 = <b>${f(o.std)}</b><br>個人化校正 = 查表 METs × 3.5 ÷ 安靜攝氧量 × 分鐘 = <b>${f(o.pers)}</b><br>心率推算 = (安靜攝氧量 + %HRR×(VO₂max−安靜攝氧量)) ÷ 安靜攝氧量 × 分鐘 = <b>${f(o.hr)}</b>${o.hrr!=null?`（%HRR ${r1(o.hrr*100)}%）`:''}<br>卡路里反推（僅參考）= 活動大卡 ÷ 體重 ÷ 小時 + 1 → ${f(o.calMet)} METs<br>▶ 主要數值（${o.src}）：<b>${f(o.main)}</b>`}
-function saveW(id){const r=wRec();if(!(num(r.min)>0))return toast('請填時間（分鐘）');const rec=Object.assign({id:id||'w'+Date.now(),d:val('w_d'),name:val('w_n')},r);
- if(id)D.workouts=D.workouts.map(x=>x.id===id?rec:x);else D.workouts.push(rec);save();closeDlg();render();say('w')}
+function saveW(id){const r=wRec();if(!(num(r.min)>0))return toast('請填時間（分鐘）');const rec=Object.assign({id:id||'w'+Date.now(),d:val('w_d'),name:val('w_n')},r);let warn='';if(r.type===RAMP_TYPE){if(val('w_sl')==='')return toast('請選擇坡段');rec.slope=val('w_sl');rec.speed=val('w_sp');if(!(num(rec.speed)>0))warn='沒填速度，METs 使用預設值；補填速度後會依坡度重新計算。'}
+ if(id)D.workouts=D.workouts.map(x=>x.id===id?rec:x);else D.workouts.push(rec);save();closeDlg();render();say('w');if(warn)toast(warn)}
 function newType(){const n=prompt('新種類名稱');if(!n)return;const m=num(prompt('METs 數值','4'));if(isNaN(m))return;D.types.push([n,m]);save();wDlg()}
 function delW(id){const w=D.workouts.find(x=>x.id===id);if(!w)return;if(confirm('確定刪除這筆運動紀錄？\n'+w.d+' '+(w.name||w.type)+'，'+w.min+' 分鐘\n刪除後無法復原。')){D.workouts=D.workouts.filter(x=>x.id!==id);save();closeDlg();render()}}
 function mealNow(){const n=new Date(),t=n.getHours()*60+n.getMinutes(),A=[['早餐',480],['午餐',750],['晚餐',1110],['點心',930]];let b='點心',bd=1e9;A.forEach(a=>{let d=Math.abs(t-a[1]);d=Math.min(d,1440-d);if(d<bd){bd=d;b=a[0]}});return b}
@@ -306,6 +320,10 @@ function phraseList(ws){const lines=[];
   L.ws.forEach(w=>{if(cur&&w.x0-cur.x1<=Math.max(w.h,cur.h)*1.5){cur.s+=w.t.replace(/\s+/g,'');cur.x1=Math.max(cur.x1,w.x1);cur.y0=Math.min(cur.y0,w.y0);cur.y1=Math.max(cur.y1,w.y1)}
    else{if(cur)out.push(fin(cur));cur={s:w.t.replace(/\s+/g,''),x0:w.x0,x1:w.x1,y0:w.y0,y1:w.y1,h:w.h}}});if(cur)out.push(fin(cur))});
  return out}
+const SPD=[[2.0,2.0],[3.2,2.8],[4.0,3.0],[4.8,3.5],[5.6,4.3],[6.4,5.0],[7.2,7.0],[8.0,8.3],[9.7,9.8],[11.3,11.0],[12.9,11.8],[14.5,12.8],[16.1,14.5],[17.7,16.0],[19.3,19.0]];
+function speedMet(v){if(!(v>0))return null;if(v<=SPD[0][0])return SPD[0][1];for(let i=1;i<SPD.length;i++){if(v<=SPD[i][0]){const a=SPD[i-1],b=SPD[i];return a[1]+(b[1]-a[1])*(v-a[0])/(b[0]-a[0])}}return SPD[SPD.length-1][1]}
+const paceSec=t=>{const m=/^(\d{1,2})['’′`]\s?(\d{2})["”″'’]{0,2}$/.exec(t);return m&&(+m[1]*60+ +m[2])>0?+m[1]*60+ +m[2]:null};
+const spdVal=t=>/^\d{1,2}\.\d$/.test(t)?parseFloat(t):null;
 function parseShot(pa,pb){
  const all0=(pb?pb.words:[]).concat(pa.words),all=[];
  all0.forEach(w=>{if(!all.some(v=>Math.abs(v.cx-w.cx)<Math.max(v.h,w.h)*0.8&&Math.abs(v.cy-w.cy)<Math.max(v.h,w.h)*0.6))all.push(w)});
@@ -328,6 +346,12 @@ function parseShot(pa,pb){
     if(o.hr==null){o.hr=intVal(row[0].t);src.hr='版面位置（第二排左）'}
     if(o.kcal==null){o.kcal=intVal(row[1].t);src.kcal='版面位置（第二排右）'}}}}
  ['min','hr','kcal'].forEach(k=>{if(o[k]==null&&base[k]!=null){o[k]=base[k];src[k]='文字比對'}});
+ const txt=(pb?pb.text+'\n':'')+pa.text,f=(/英里|哩|\bmi\b/i.test(txt)&&!/公里|km/i.test(txt))?1.609:1;let sp=null;
+ if(w=byLab(/配速/,x=>paceSec(x.t)!=null)){sp=3600/paceSec(w.t);src.speed='標籤定位（配速）'}
+ else if(w=byLab(/速度/,x=>spdVal(x.t)!=null)){sp=spdVal(w.t);src.speed='標籤定位（速度）'}
+ if(sp==null&&D){const r=all.filter(x=>Math.abs(x.cy-D.cy)<D.h*0.6&&x.cx>D.cx+D.h&&(paceSec(x.t)!=null||spdVal(x.t)!=null)).sort((a,b)=>a.cx-b.cx)[0];if(r){sp=paceSec(r.t)!=null?3600/paceSec(r.t):spdVal(r.t);src.speed='版面位置（第一排右）'}}
+ if(sp==null){const m=/(\d{1,2})['’′]\s?(\d{2})/.exec(txt);if(m&&(+m[1]*60+ +m[2])>0){sp=3600/(+m[1]*60+ +m[2]);src.speed='文字比對（配速）'}}
+ if(sp!=null){sp*=f;if(sp>=1&&sp<=40)o.speed=Math.round(sp*10)/10;else delete src.speed}
  o.src=src;return o}
 async function ocrImg(el){const f=el.files[0];if(!f)return;const st=document.getElementById('ocrSt');
  try{st.textContent='載入辨識工具…（首次約需數十秒）';const T=await loadTess(),cv=await prepImgs(f),n=cv[1]?2:1;let eng=false;
@@ -337,11 +361,14 @@ async function ocrImg(el){const f=el.files[0];if(!f)return;const st=document.get
   document.getElementById('ocrTx').textContent=(pb?'【白字】\n'+pb.text+'\n':'')+'【一般】\n'+pa.text;
   const g=parseShot(pa,pb),got=[],set=(id,v)=>{document.getElementById(id).value=v};
   if(g.date){set('w_d',g.date);got.push('日期 '+g.date)}
-  if(g.type){set('w_t',g.type);wType();set('w_n',g.name);got.push('種類／名稱 '+g.name)}
+  ocrSpeed=g.speed||null;
+  if(g.type&&val('w_t')!==RAMP_TYPE){set('w_t',g.type);wType();set('w_n',g.name);got.push('種類／名稱 '+g.name)}
+  else if(val('w_t')===RAMP_TYPE){if(g.speed&&!val('w_sp'))set('w_sp',g.speed);if(!val('w_n')&&g.name)set('w_n',g.name)}
+  if(g.speed)got.push('手錶平均速度 '+g.speed+' km/h（選「健走機爬坡」時會帶入速度欄）');
   if(g.min){set('w_m',g.min);got.push('時間 '+g.raw+' → '+g.min+' 分（'+g.src.min+'）')}
   if(g.kcal){set('w_k',g.kcal);got.push('活動卡路里 '+g.kcal+'（'+g.src.kcal+'）')}
   if(g.hr){set('w_h',g.hr);got.push('平均心率 '+g.hr+'（'+g.src.hr+'）')}
-  wLive();
+  if(val('w_t')===RAMP_TYPE)rampLive();else wLive();
   const miss=[];if(!g.type)miss.push('種類／名稱');if(!g.min)miss.push('時間');if(!g.kcal)miss.push('活動卡路里');if(!g.hr)miss.push('平均心率');
   st.textContent=(got.length?'已帶入：'+got.join('；')+'。':'')+(miss.length?'沒辨識到：'+miss.join('、')+'，請手動填寫。':'')+(eng?'（中文辨識模型載入失敗，只用數字位置辨識，種類與日期請手動確認。）':'')+' 請對照截圖確認後再儲存。'}
  catch(e){st.textContent='辨識失敗：請確認網路連線，並用下載的 .html 檔或你的網站開啟；也可以手動填寫。'}}
